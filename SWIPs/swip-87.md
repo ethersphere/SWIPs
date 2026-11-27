@@ -40,7 +40,13 @@ section the bridge is one socket, `/bps/feeds/subscribe/{principal}/{topic}`, wi
 in the path because BPS sits over the subscriptions, and the declared owner settling what the
 stream is, as on the wire; a grant is the text frame `granted`; only the principal has a
 bridge auth deadline, with a close code of its own; a roster naming the principal, or an
-address twice, is refused at the socket. -->
+address twice, is refused at the socket. Rev 3.3 (2026-11-27), after a report on the
+implementation (bee #5626): a validly signed update by an owner the subscriber's roster
+does not admit is dropped and counted, not taken for a forgery. Rosters are ordered only
+within a stream, while a subscriber keeps its roster across streams and brokers, so its
+roster can be newer than the broker's and an honest broker can forward such an update.
+Only a delivery that does not validate still resets the stream and blocklists the
+broker. -->
 
 - **Business line**: a live stream with more than one voice — a panel, a co-hosted show,
   a band jamming, a newsroom ticker with several editors, a game whose server is
@@ -373,7 +379,8 @@ every delivery end to end, whatever the broker did:
   forms `keccak256(id ‖ owner)` as the chunk's address and validates against it, and
   accepts iff that owner is **admissible**: the admin, or an address on the latest
   roster it has received — the admin too admits by the rosters delivered to it, never
-  by those it has only sent;
+  by those it has only sent; an update whose owner is not admissible is dropped and
+  counted, and the stream stays up;
 - it keeps a **cursor per publisher** and a **cursor per service kind** — the roster
   cursor and the `EOS` cursor — per `(topic, admin)`, **across streams and sessions**,
   and drops what is below them; a roster at or above the roster cursor replaces its
@@ -383,18 +390,22 @@ every delivery end to end, whatever the broker did:
 - a peer that sees its address on a roster delivered on its stream may send its `AUTH`
   there; one that sees its address dropped stops publishing, and its publisher stream
   is closed;
-- a delivery that does not validate, or whose owner it does not admit, is a broker
-  forwarding what it should have refused: the subscriber MUST reset the stream and
-  SHOULD blocklist the broker for a long period (RECOMMENDED 10 days). Every check is
-  end to end and the roster is the admin's, so an honest broker never sends one; the
-  subscriber is not the one at fault.
+- a delivery that does not validate is a broker forwarding what it should have
+  refused: the subscriber MUST reset the stream and SHOULD blocklist the broker for a
+  long period (RECOMMENDED 10 days). Every check is end to end, so an honest broker
+  never sends one; the subscriber is not the one at fault.
 
-The ordering makes admission exact: a broker that follows this SWIP delivers a roster
-granting an address before any update from it — the grantee's `AUTH` follows the roster,
-and its updates the `AUTH` — and a roster revoking an address after its last accepted
-update; a subscriber that sees an update from an address before the roster that admits
-it, or after the roster that revokes it, has been shown something no honest broker
-sends.
+Within one stream the ordering is exact: a broker that follows this SWIP delivers a
+roster granting an address before any update from it — the grantee's `AUTH` follows the
+roster, and its updates the `AUTH` — and a roster revoking an address after its last
+accepted update. Across streams it is not. A subscriber keeps its roster across streams
+and sessions, and a broker keeps the roster of its own cohort; a revocation reaches
+brokers at different times, and a subscriber that moved from a broker that had it to one
+that has not yet can be shown an update from a revoked address by an honest broker. An
+update that is valid but not admissible is therefore not proof of anything, and is
+dropped. A tampered payload also shows up only as an unadmitted owner, since the owner is
+recovered from the signature: it too is dropped, which is withholding, the one thing a
+broker can always do.
 
 ### Lifetime: the end of stream
 
@@ -462,7 +473,8 @@ with this SWIP's rows. The wire carries no error frame.
 | a queue not written within the flush deadline | the broker, closing a stream | that stream is reset | — | the stream is reset |
 | no accepted frame for the inactivity deadline | — | the cohort is reclaimed, every stream reset | — | the stream is reset |
 | a delivery of an `AUTH`, of a kind it does not know, or below its cursor | the broker, at a subscriber | dropped by the subscriber | — | — |
-| a delivery that does not validate, or whose owner the subscriber's roster does not admit | the broker, at a subscriber | the subscriber resets the stream and blocklists the broker for long | — | — |
+| a valid `DATA` whose owner the subscriber's roster does not admit | the broker, at a subscriber | dropped by the subscriber and counted; the stream stays up | — | — |
+| a delivery that does not validate | the broker, at a subscriber | the subscriber resets the stream and blocklists the broker for long | — | — |
 
 ### API (WebSocket bridge)
 
@@ -517,8 +529,8 @@ from the deliveries it received, and passes it back on the socket:
 `cursor=<index>` for the principal, `roster=<address>:<index>,…` for the roster it last
 received with a cursor per grantee, and `rosterCursor=<n>`, one past that roster's
 index. The roster travels with its cursor: a node handed the cursor alone would drop
-the broker's re-sent roster as old and admit no grantee at all — and take the first
-grantee's update for a forgery. A dApp that received an `EOS` does not reconnect.
+the broker's re-sent roster as old and admit no grantee at all, dropping every
+grantee's update. A dApp that received an `EOS` does not reconnect.
 
 ### Relation to SWIP-74 and SWIP-60
 
@@ -593,7 +605,8 @@ updates are admitted all the way in.
 latest roster it holds, and an update and a roster are ordered only within a stream.
 The admin's own stream may be carrying a grantee's update that the broker accepted just
 before the roster revoking it; an admin that adopted the roster when it sent it would
-see that update after its own revocation, and take an honest broker for a forging one.
+see that update after its own revocation, and drop an update that every other receiver
+accepts.
 The roster echoed into its stream marks exactly where it took effect, there as
 everywhere.
 
@@ -607,6 +620,16 @@ the roster and are honest. Closing the revoked stream ends the question on a dir
 link; dropping what arrives by an address no longer admitted ends it on every link.
 Neither needs a timer of the peer's; the flush deadline is the broker's, bounding how
 long it spends writing to a peer that does not read.
+
+**Why an update by an unadmitted owner is dropped, not punished.** Rev 3.1 took it for
+a forgery, on the argument that an honest broker orders a grant before the grantee's
+updates and a revocation after them. That holds within a stream only. The subscriber's
+roster outlives its streams, so that a broker cannot roll it back, and that very
+persistence lets it run ahead of a broker's: a revocation published at one broker first
+reaches the subscriber there, and a broker the subscriber moves to next may still carry
+the revoked address's updates. Blocklisting for that would ban honest brokers for ten
+days, on every protocol. Nothing is lost by dropping: admission is still checked end to
+end, and the stream stays up for what is admissible.
 
 **Why publisher streams receive.** With one publisher a publisher stream had nothing
 to receive. With several, a co-host is part of the audience: a panel in which speakers
@@ -655,7 +678,7 @@ Replay, SWIP-74's table extended by these rows:
 | an earlier session's `ROSTER` | a broker that carried it | a subscriber | dropped below the roster cursor; a first-time subscriber can be shown it as the latest | roster indices never reused; the roster cursor kept per `(topic, admin)`; the residual stated |
 | an earlier session's `EOS` | a broker that carried it | a subscriber of a later run on the same channel | accepted — and true: the channel is ended | an `EOS` ends the channel, not a session |
 | rosters or an `EOS` of another spec on the same topic and admin | a broker that carried it | a subscriber | accepted | nothing on the wire: an admin SHOULD NOT run two specs on one topic |
-| a grantee's updates, after its revocation | a broker | a subscriber | refused: the owner is no longer admissible | the reduced roster precedes them; the subscriber admits against the roster it holds |
+| a grantee's updates, after its revocation | a broker | a subscriber | dropped and counted: the owner is no longer admissible; not a forgery, since an honest broker behind on the roster forwards them too | the subscriber admits against the roster it holds |
 | a revoked publisher's frames | the revoked peer, or a relay behind the roster | its stream, or a relay link | dropped unread, counted; the revoked stream closed | revocation closes the stream; nothing it sends is accepted |
 | a `Join` declaring a rostered address, from throwaway peer ids | a Sybil | a full cohort | a pending stream each: the roster, nothing else, then the auth deadline | past a full set a rostered owner is pending, not a spectator; streams per connection per cohort are bounded |
 | a `Join` declaring the admin's address, from throwaway peer ids | a Sybil | a full cohort | a pending stream each: nothing, then the auth deadline | SWIP-74's pending-stream bounds |
@@ -712,8 +735,9 @@ and 11 unchanged, and:
    address, `DATA` by recovering the owner and admitting it against the admin and the
    latest roster delivered to it — the admin's own included; it keeps its cursor per publisher and per service kind
    across streams and sessions, drops what is below them, treats an `EOS` as the
-   channel's end, and resets the stream on a delivery that does not validate or whose
-   owner it does not admit, blocklisting the broker for long;
+   channel's end, drops and counts a valid update whose owner it does not admit, and
+   resets the stream on a delivery that does not validate, blocklisting the broker for
+   long;
 9. a grantee sends its `AUTH` on a stream only after a roster naming it has been
    delivered on that stream; a peer whose address a roster drops stops publishing; every
    publisher signs every chunk under its stream's challenge, and never reuses a `DATA`
