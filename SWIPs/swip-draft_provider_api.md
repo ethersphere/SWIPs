@@ -19,7 +19,7 @@ This SWIP defines a browser-injected JavaScript provider object (`window.swarm`)
 
 It specifies sixteen RPC methods covering connection, capability discovery, data and file publishing, upload tracking, mutable feeds, indexed feed entries, origin-scoped feed introspection, verified blob reads, low-level chunk primitives (content-addressed and single-owner), and signing-identity disclosure. The provider has a permission model with explicit user consent, origin isolation, per-site publisher identities, and size limits. A site served from Swarm can declare the capabilities it needs up front in a **permission manifest**, so the user answers one consent sheet instead of a prompt per capability. Read-only methods on public Swarm data need no grant but MUST be rate-limited per origin.
 
-Two companion extensions build on this specification: [Messaging](./swip-draft_provider_api_messaging.md) (PSS and GSOC, with subscriptions) and [Encryption Key](./swip-draft_provider_api_encryption.md) (a per-site key for key agreement).
+Three companion extensions build on this specification: [Messaging](./swip-draft_provider_api_messaging.md) (PSS and GSOC, with subscriptions), [Encryption Key](./swip-draft_provider_api_encryption.md) (a per-site key for key agreement) and [Storage](./swip-draft_provider_api_storage.md) (batches a site pays for, owned by the user's node, optionally uploaded through a relay).
 
 ## Motivation
 
@@ -274,7 +274,7 @@ Returns the current capabilities of the provider for this origin. Does NOT requi
   specVersion: string,              // Specification version (e.g. "1.0")
   canPublish: boolean,              // true if connected AND node is ready to write
   reason: string | null,            // null if canPublish is true, otherwise a reason code
-  features: string[],               // Extensions implemented, e.g. ["messaging", "encryption-key"]
+  features: string[],               // Extensions implemented, e.g. ["messaging", "encryption-key", "storage"]
   publisherIdentityModes: string[], // Identity modes the implementation supports, see Identity Model
   limits: {
     maxDataBytes: number,         // Maximum payload size for swarm_publishData and swarm_writeFeedEntry
@@ -299,7 +299,7 @@ Returns the current capabilities of the provider for this origin. Does NOT requi
 
 **`specVersion`:** The version of this specification that the provider implements. This SWIP defines version `"1.0"`. Implementations SHOULD return this field regardless of whether the origin has called `swarm_requestAccess`.
 
-**`features`:** MUST be present (possibly empty). Each companion extension names the string an implementation of it MUST list: `"messaging"` for [Messaging](./swip-draft_provider_api_messaging.md), `"encryption-key"` for [Encryption Key](./swip-draft_provider_api_encryption.md). Pages detect extensions here, not from `specVersion`.
+**`features`:** MUST be present (possibly empty). Each companion extension names the string an implementation of it MUST list: `"messaging"` for [Messaging](./swip-draft_provider_api_messaging.md), `"encryption-key"` for [Encryption Key](./swip-draft_provider_api_encryption.md), `"storage"` for [Storage](./swip-draft_provider_api_storage.md). Pages detect extensions here, not from `specVersion`.
 
 **`publisherIdentityModes`:** MUST be present and list every [identity mode](#identity-model) the implementation can sign with: always at least one of `"app-scoped"` and `"bee-wallet"`, and `"ethereum-wallet"` if supported.
 
@@ -978,7 +978,7 @@ A content-addressed `bzz://<reference>` key changes with every redeploy, and wit
 | **Feeds** | `swarm_createFeed`, `swarm_updateFeed`, `swarm_writeFeedEntry` | connection + feed grant | the first feeds- or signing-tier call acquires the feed grant; later calls MAY prompt unless auto-approve (feeds) |
 | **Signing** | `swarm_getSigningIdentity`, `swarm_writeSingleOwnerChunk` | connection + feed grant | as Feeds, with auto-approve (signing) |
 
-Extensions add their own tiers and methods ([Messaging](./swip-draft_provider_api_messaging.md)) or join existing ones ([Encryption Key](./swip-draft_provider_api_encryption.md) joins the signing tier).
+Extensions add their own tiers and methods ([Messaging](./swip-draft_provider_api_messaging.md), [Storage](./swip-draft_provider_api_storage.md)) or join existing ones ([Encryption Key](./swip-draft_provider_api_encryption.md) joins the signing tier).
 
 The feeds and signing tiers share **one** feed grant; they differ only in which auto-approve skips the per-call prompt. Signing a SOC or disclosing the identity is a different act from writing a feed the app named, so users can allow one without the other.
 
@@ -1032,7 +1032,7 @@ A site served from Swarm MAY declare the capabilities it needs in a **permission
 | `schema` | MUST be `"swarm-manifest/1"`. |
 | `name` | Required. 1–32 Unicode code points, not blank. |
 | `description` | Optional. At most 160 code points. |
-| `capabilities.swarm` | Required. One or more of `publish`, `feeds`, `signing` (this specification) and `messaging` ([Messaging](./swip-draft_provider_api_messaging.md)). Each is an object with exactly one field, `why`: 1–140 code points, not blank. |
+| `capabilities.swarm` | Required. One or more of `publish`, `feeds`, `signing` (this specification), `messaging` ([Messaging](./swip-draft_provider_api_messaging.md)) and `storage` ([Storage](./swip-draft_provider_api_storage.md)). Each is an object with exactly one field, `why`: 1–140 code points, not blank. |
 
 Implementations MUST treat a manifest as **invalid** if it has any field not listed here (at any level), a value outside these rules, or a text field containing control characters (U+0000–U+001F, U+007F–U+009F), bidirectional formatting characters (U+202A–U+202E, U+2066–U+2069), or line and paragraph separators (U+2028, U+2029). New capabilities will come with a new `schema` version.
 
@@ -1044,6 +1044,7 @@ Implementations MUST treat a manifest as **invalid** if it has any field not lis
 | `feeds` | connection, a publisher identity (if the origin has none: an `app-scoped` one, or the implementation's default mode where it does not support `app-scoped`), feed grant, auto-approve (feeds) |
 | `signing` | connection, a publisher identity (as for `feeds`), feed grant, auto-approve (signing) |
 | `messaging` | connection, messaging grant, auto-approve (messaging sends) |
+| `storage` | connection, storage grant, auto-approve (storage) |
 
 **When it is read.** The implementation SHOULD fetch the manifest when the page calls `swarm_requestAccess`, and MUST check it again before applying any grant that came from it, at least once per loaded document. It MAY cache the result for the rest of that document.
 
