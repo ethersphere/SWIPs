@@ -234,12 +234,16 @@ Reports the batches this origin added.
   expiresAt: string | null,    // ISO 8601, at today's storage price; approximate
   relay: string | null,
   usable: boolean,             // the node would stamp with it now
-  reason: string | null        // when not usable: "expired", "full", "relay-unreachable", …
+  reason: string | null        // when not usable: "propagating", "expired", "full", "relay-unreachable", …
 }
 ```
 
 An origin sees only the batches it added. Expiry is an estimate: the storage
 price can change, and the site may top the batch up.
+
+`propagating` is a batch bought or added moments ago, which the network
+learns of within about 70 seconds. It is not an error: a provider SHOULD
+accept uploads with it, and a site can say the storage is being set up.
 
 **Errors:** `4100` (`not_connected`, `storage_not_granted`).
 
