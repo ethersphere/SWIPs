@@ -186,15 +186,27 @@ The implementation MUST, before using the batch:
 2. check that the batch is funded (not expired) and has a depth and bucket depth
    the node can stamp with;
 3. if `relay` is given, check that it is a `wss:` URL (a `ws:` URL MAY be
-   accepted for loopback hosts only, for testing).
+   accepted for loopback hosts only, for testing);
+4. check that the node doesn't hold the batch already, unless this origin
+   added it. A batch the user bought, or one another origin added, is refused
+   with the same `batch_in_use` answer, so the reply doesn't say whose it is.
 
 It then registers the batch, remembers which origin added it, and uses it for
-publishing by its own batch-selection policy. A batch the node already holds is
-not an error: the call updates the relay and returns `added: true`.
+publishing by its own batch-selection policy. Adding a batch this origin added
+before is not an error: the call updates the relay and returns `added: true`.
+That is how a site changes its relay, or retries after the node didn't answer.
 
-**Prompt:** each call MAY prompt ("*storage.example* added 7.7 GB of storage,
-paid until …, uploaded through *relay.storage.example*"), unless auto-approve
-(storage) is on.
+The implementation MUST NOT run these checks for an origin without the storage
+grant. That origin gets the grant prompt first: a `not_batch_owner` answer
+would otherwise tell it whether a batch belongs to the address the grant
+protects.
+
+**Prompt:** the first add of a batch MUST prompt ("*storage.example* added
+7.7 GB of storage, paid until …, uploaded through *relay.storage.example*"),
+whatever auto-approve says. Batch owners are public on chain, so a site with
+auto-approve could otherwise watch for batches bought for the user and add one
+another site paid for, before that site does. A re-add of a batch this origin
+added MAY skip the prompt when auto-approve (storage) is on.
 
 **Errors:**
 
@@ -205,8 +217,11 @@ paid until …, uploaded through *relay.storage.example*"), unless auto-approve
 | `-32602` | `not_batch_owner` | The batch exists but is owned by another address. |
 | `-32602` | `batch_expired` | The batch's balance has run out. |
 | `-32602` | `invalid_relay` | Not an acceptable relay URL. |
+| `-32602` | `batch_in_use` | The node holds the batch already, and this origin didn't add it. |
+| `-32602` | `limit_exceeded` | The origin has added `maxStorageBatchesPerOrigin` batches. |
 | `4001` | | The user rejected the prompt. |
 | `4100` | `not_connected`, `storage_not_granted` | |
+| `4100` | `batch_not_approved` | A first add that no prompt answered. |
 | `4900` | `node-stopped`, `node-not-ready` | The node can't read the chain now. |
 
 ---
@@ -343,17 +358,22 @@ This extension adds one tier:
 | Tier | Methods | Grant needed | Prompt |
 |---|---|---|---|
 | **Storage** | `swarm_getStorageOwner`, `swarm_getStorageStatus` | connection + storage grant | the first storage-tier call acquires the grant; then never |
-| | `swarm_addBatch`, `swarm_signIn` | connection + storage grant | the first call acquires the grant; then per call, unless auto-approve (storage) |
+| | `swarm_addBatch`, `swarm_signIn` | connection + storage grant | the first call acquires the grant; then per call, unless auto-approve (storage). Auto-approve never answers a batch's first add. |
 
 - **Storage grant.** It is separate from the publish and feed grants. It
   discloses a stable owner address, and with `bee-wallet` one shared with other
   sites. On rejection, the method MUST reject with `4001`.
 - **Permission manifests.** The core manifest's `storage` capability grants the
-  connection, the storage grant and storage auto-approve in one step.
+  connection, the storage grant and storage auto-approve in one step. A batch's
+  first add still prompts.
 - **Revocation.** On disconnect, or when only the storage grant is revoked, the
   batches the origin added stay with the node: the user owns them and the
   content on them. The implementation stops reporting them to the origin and
   SHOULD keep using them, and the user MAY remove them in the node's settings.
+  It MUST keep recording which origin added them, so no other origin can add
+  them, and move them to its relay, while the first is away. Once the origin is
+  connected and granted storage again, `swarm_getStorageStatus` lists them
+  again, and they count toward its limit.
 
 ## Rationale
 
@@ -377,6 +397,14 @@ The site that pays for the batch also runs, or pays for, the relay that pushes
 its chunks. Binding the relay to the batch keeps that pairing explicit, and lets
 the prompt name who will see the chunks in transit. Other batches keep pushing
 directly.
+
+### Why can't a site add a batch the node already holds?
+
+Adding a batch binds it to the relay the site names, and the relay sees every
+chunk uploaded on it. If any site with the storage grant could add a batch the
+node already holds, it could move the user's own uploads, or another
+provider's, onto its relay. So only the origin that added a batch may add it
+again, and a batch's first add always asks the user.
 
 ### Why does the implementation build the sign-in message?
 
@@ -419,6 +447,13 @@ feature; calls to its methods reject with `4200`.
 - **Relay URLs from pages.** A page could name a hostile relay, so the prompt
   SHOULD show its host. `wss:` is required off loopback, so the relay's identity
   is checked by TLS.
+- **Relay rebinding.** A batch stays bound to the relay of the origin that
+  added it: other origins get `batch_in_use`, also while that origin is
+  disconnected, and a first add always prompts. See
+  [the rationale](#why-cant-a-site-add-a-batch-the-node-already-holds).
+- **Owner probing.** `swarm_addBatch` reads a batch's owner only for an origin
+  that holds the storage grant. Otherwise a site could test addresses against
+  batches on chain and learn the owner without the grant's prompt.
 - **No generic signing.** `swarm_signIn` signs only the message it built.
   Neither it nor any other method signs page-supplied bytes with the
   storage-owner key.
@@ -450,6 +485,16 @@ feature; calls to its methods reject with `4200`.
 - A batch owned by another address: `-32602 not_batch_owner`.
 - An unknown batch ID: `-32602 batch_not_found`.
 - A `relay` of `http://example.com/chunks/stream`: `-32602 invalid_relay`.
+- A batch the node already holds that no origin added (the user's own):
+  `-32602 batch_in_use`.
+- A batch origin A added, added by origin B: `-32602 batch_in_use`, also after
+  A is disconnected.
+- Origin A adds its batch again with a new relay: `added: true`, and the status
+  shows the new relay.
+- With auto-approve (storage) on, a batch's first add still prompts.
+- An origin without the storage grant calls `swarm_addBatch` with a batch owned
+  by another address. It gets the grant prompt; rejecting it gives `4001`, not
+  `not_batch_owner`.
 
 ### Publishing Through a Relay
 
@@ -491,13 +536,20 @@ Its EIP-191 signature (deterministic, RFC 6979) is:
 
 ## Implementation
 
+In [Ant](https://github.com/freedom-hq/ant) v0.5.80:
 - **Relay, server side:** freedom-hq/ant#352. Allowlisted batches, bee's full
   stamp check against the batch owner, per-batch limits and metering.
-- **Relay upload mode in the node:** freedom-hq/ant#345.
-- **The methods and their prompts** in Freedom Browser:
-  solardev-xyz/freedom-browser#1404 and #1405.
-- **A storage provider using them:** pinnow (card-paid storage for Freedom
-  users).
+- **Relay upload mode in the node:** freedom-hq/ant#353.
+- **Adopting a batch paid for the node** (`POST /v0/storage/connect`):
+  freedom-hq/ant#354.
+- **The relay checks that what it pushed is stored, and re-pushes what isn't:**
+  freedom-hq/ant#355.
+
+In Freedom Browser, solardev-xyz/freedom-browser#1416 (from #1405): the methods
+and their prompts.
+
+**A storage provider using them:** pinnow (card-paid storage for Freedom
+users).
 
 ## Copyright
 
