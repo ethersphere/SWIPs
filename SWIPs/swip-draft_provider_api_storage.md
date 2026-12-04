@@ -47,8 +47,8 @@ This extension adds the missing handshake. It specifies:
   page chose.
 
 The user keeps the batch whatever the site does: the batch belongs to their key,
-anyone can top it up, and the content stays theirs. Batches funded this way also
-work in ultra-light mode when a relay is named.
+anyone can top it up, and the content stays theirs. With a relay, a node with no
+tokens and no chequebook can publish on such a batch.
 
 ## Motivation
 
@@ -65,9 +65,9 @@ to learn the owner address and to hand the paid batch back. Two more gaps follow
 from the same use case:
 
 - **Pushing chunks costs bandwidth.** A node without a funded chequebook gets
-  frozen out by peers once the free allowance is used up, and an ultra-light
-  node can't publish at all. The provider can run a **relay** that accepts
-  chunks the node stamped itself, pushes them, and pays the network.
+  frozen out by peers once the free allowance is used up. The provider can run
+  a **relay** that accepts chunks the node stamped itself, pushes them, and pays
+  the network.
 - **The site needs to know who the user is**, to attach the subscription to the
   right key across devices and visits. Signing in with the key that owns the
   storage makes that link without a password, and without the site learning
@@ -88,9 +88,8 @@ from the same use case:
 ## Specification
 
 This document is an **extension**. It adds methods, error reasons, capability
-fields and a permission tier to the core Swarm Provider API, and refines how the
-core `canPublish` is computed when a relay-backed batch exists. It changes no
-other core semantics. An implementation of this extension MUST also conform to
+fields and a permission tier to the core Swarm Provider API. It changes no core
+semantics. An implementation of this extension MUST also conform to
 the core specification.
 
 ### Feature Detection
@@ -120,10 +119,11 @@ owners:
 names. `app-scoped` here means the node can stamp with the origin's app-scoped
 key, which needs more than one stamping key in the node.
 
-**`canPublish` with a relay.** When the origin is connected and a batch it added
-with a relay is usable, `canPublish` MUST be `true`, even in ultra-light mode and
-without a chequebook: the relay pushes the chunks. The core `ultra-light-mode`
-reason applies only when no such batch exists.
+**`canPublish` with a relay.** A usable batch the origin added counts like any
+other usable batch. With a relay, the node needs no chequebook and no tokens to
+publish on it, since the relay pays for the push. It still needs a chain
+connection to read and adopt the batch, so `canPublish` stays `false` for the
+core reasons, `ultra-light-mode` included.
 
 ### Methods
 
@@ -498,7 +498,7 @@ feature; calls to its methods reject with `4200`.
 
 ### Publishing Through a Relay
 
-- An ultra-light node without a chequebook adds a batch with a relay.
+- A node with no xDAI, no xBZZ and no chequebook adds a batch with a relay.
   `canPublish` becomes `true`. `swarm_publishData` succeeds, and the reference
   is retrievable from an unrelated node.
 - With the relay unreachable, the upload does not complete, and the batch's
