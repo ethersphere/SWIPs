@@ -245,7 +245,8 @@ Reports the batches this origin added.
   owner: string,
   depth: number,
   capacityBytes: number,       // effective capacity at the node's default redundancy
-  usedBytes: number,           // as the node accounts it (stamps issued × 4096)
+  usedBytes: number,           // chunks the node stamped with the batch × 4096, each chunk once
+  fullness?: number,           // 0 to 1: how full the batch's fullest collision bucket is
   expiresAt: string | null,    // ISO 8601, at today's storage price; approximate
   relay: string | null,
   usable: boolean,             // the node would stamp with it now
@@ -255,6 +256,15 @@ Reports the batches this origin added.
 
 An origin sees only the batches it added. Expiry is an estimate: the storage
 price can change, and the site may top the batch up.
+
+`usedBytes` is what was stored: a chunk stamped again (a re-upload, a retry)
+counts once. `fullness` is how close the batch is to full. A batch takes no new
+chunks once any one of its collision buckets is full, so `fullness` reaches 1
+before or after `usedBytes` reaches `capacityBytes`, depending on how the
+chunks fell. One chunk in a fresh batch makes its bucket 1/2^(depth −
+bucketDepth) full. A site SHOULD show `usedBytes` as the space used, and use
+`fullness` to warn that the batch is nearly full. An implementation that can't
+tell the bucket fill leaves `fullness` out.
 
 `propagating` is a batch bought or added moments ago, which the network
 learns of within about 70 seconds. It is not an error: a provider SHOULD
