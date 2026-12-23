@@ -43,7 +43,14 @@ enum Code {
   CODE_INVALID = 3; CODE_INTERNAL = 4;
 }
 
-message ChunkError { bytes address = 1; string message = 2; Code code = 3; }
+enum Reason {
+  REASON_UNSPECIFIED = 0; ADDRESS_INVALID = 1; DATA_INVALID = 2;
+  STAMP_MALFORMED = 3; STAMP_OWNER_MISMATCH = 4; STAMP_INDEX_INVALID = 5;
+  BATCH_NOT_FOUND = 6; BATCH_NOT_USABLE_YET = 7; BATCH_EXPIRED = 8;
+  STAMPS_UNSUPPORTED = 9; NO_PEERS = 10; PUSH_FAILED = 11; DEADLINE_EXCEEDED = 12;
+}
+
+message ChunkError { bytes address = 1; string message = 2; Code code = 3; Reason reason = 4; }
 
 message Chunk       { bytes address = 1; bytes data = 2; }
 
@@ -77,11 +84,22 @@ message PutResponse { oneof result { Receipt receipt = 1; ChunkError error = 2; 
 | code | meaning | caller |
 |---|---|---|
 | `NOT_FOUND` | responsible peers were asked; none had the chunk | may retry later |
-| `UNAVAILABLE` | no usable peer, or postage not yet synced | may retry later |
-| `INVALID` | bad address, data or stamp, or an unusable batch | must not retry unchanged |
+| `UNAVAILABLE` | no usable peer, postage not yet synced, a batch not usable yet, or no storer within its radius took the chunk | may retry later |
+| `INVALID` | bad address, data or stamp, an unknown or expired batch, or a node that cannot check stamps | must not retry unchanged |
 | `INTERNAL` | anything else, including timeouts | may retry |
 
 `CODE_UNSPECIFIED` is treated as `INTERNAL`.
+
+`reason` refines the code; the code alone decides whether to retry. The node sets a reason when one applies, otherwise `REASON_UNSPECIFIED`. A caller treats an unknown reason as unspecified. `message` is for people: callers must not parse it.
+
+| reason | code |
+|---|---|
+| `ADDRESS_INVALID`, `DATA_INVALID`, `STAMP_MALFORMED`, `STAMP_OWNER_MISMATCH`, `STAMP_INDEX_INVALID`, `BATCH_EXPIRED`, `STAMPS_UNSUPPORTED` | `INVALID` |
+| `BATCH_NOT_FOUND` | `INVALID`; `UNAVAILABLE` while postage syncs |
+| `BATCH_NOT_USABLE_YET`, `NO_PEERS`, `PUSH_FAILED` | `UNAVAILABLE` |
+| `DEADLINE_EXCEEDED` (the node's own timeout) | `INTERNAL` |
+
+A `ChunkError` is a reply from the node. A binding reports its own failures (node unreachable, caller's deadline or cancel, undecodable message) in its own way, never as a `ChunkError`; after such a failure the outcome of a `Put` is unknown.
 
 **Bulk forms.** A binding MAY carry many operations at once (streams, batches). If it does, every item keeps the semantics above:
 - replies are keyed by address and may arrive in any order;
@@ -98,6 +116,7 @@ message PutResponse { oneof result { Receipt receipt = 1; ChunkError error = 2; 
 - **Stamp checked on entry.** In bee, storers check stamps and forwarding nodes don't. Checking on entry gives the caller an immediate `INVALID` instead of a failed push after the chunk has crossed the network. bee already does this for pre-signed stamps on `/chunks/stream`; `POST /chunks` checks only the signature today, so the bucket check is new there.
 - **Receipts.** A receipt from outside the storage radius already counts as failure in bee's pusher; the contract says so. Signing a receipt with the node's own key when it stores the chunk keeps every success verifiable in the same way.
 - **Status codes.** `NOT_FOUND` and `UNAVAILABLE` follow bee's current meaning.
+- **Reasons.** Codes stay coarse so retry stays simple; a reason tells the caller what to fix without parsing `message`. A batch too new or a failed push may succeed later unchanged, so they are `UNAVAILABLE`. A binding failure is not `UNAVAILABLE`: a caller retrying "no peers" must not retry a dead node forever.
 - **Out of scope.** Tags, deferred uploads and node-side stamping are not part of this contract. They move out of the node together with the rest of the API above chunks.
 
 ## Backwards Compatibility
@@ -108,7 +127,8 @@ bee's HTTP API is unchanged; this contract is additional.
 
 1. A CAC and a SOC, validly stamped, are put with a receipt (also when the node itself is the storer) and retrieved unchanged with `Get`.
 2. A wrong address, an all-zero address, a bad stamp, or an expired batch is `INVALID`, and nothing is pushed.
-3. A put that only gets a receipt from outside the storage radius fails.
+3. A put that only gets a receipt from outside the storage radius fails with `UNAVAILABLE` and `PUSH_FAILED`.
+4. A put with a batch too new to use is `UNAVAILABLE` with `BATCH_NOT_USABLE_YET`.
 
 ## Implementation
 
