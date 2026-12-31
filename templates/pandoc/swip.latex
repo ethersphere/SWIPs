@@ -1,0 +1,58 @@
+% Pandoc template: a SWIP or SRC written in Markdown, set in the serif look.
+% Do not use it directly. md2pdf.sh puts the look in at the line marked LOOK,
+% taking it from ../swip-template.tex, and runs pandoc with swip.lua.
+\documentclass[12pt,a4paper]{article}
+
+% ---- Header fields, taken from the header of the Markdown file ----------------
+$if(src)$
+\newcommand{\SwipSeries}{SRC}
+\newcommand{\SwipNumber}{$src$}
+$else$
+\newcommand{\SwipSeries}{SWIP}
+\newcommand{\SwipNumber}{$swip$}
+$endif$
+\newcommand{\SwipTitle}{$title$}
+$if(fulltitle)$
+\newcommand{\SwipFullTitle}{$fulltitle$}
+$endif$
+\newcommand{\SwipRelease}{$release$}
+\newcommand{\SwipDate}{$swipdate$}
+\newcommand{\SwipAuthor}{$for(author)$$author$$sep$, $endfor$}
+\newcommand{\SwipStatus}{$status$}
+\newcommand{\SwipType}{$type$}
+\newcommand{\SwipTopic}{$topic$}
+\newcommand{\SwipCategory}{$category$}
+\newcommand{\SwipMethod}{$method$}
+\newcommand{\SwipCreated}{$created$}
+\newcommand{\SwipUpdated}{$updated$}
+\newcommand{\SwipRequires}{$requires$}
+\newcommand{\SwipReplaces}{$replaces$}
+\newcommand{\SwipRelated}{$related$}
+\newcommand{\SwipDiscussion}{$discussion$}
+
+%%LOOK%%
+
+% ---- What pandoc needs ---------------------------------------------------------
+\setcounter{secnumdepth}{-\maxdimen}% headings carry their numbers in the text
+\providecommand{\tightlist}{\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+\makeatletter
+\def\maxwidth{\ifdim\Gin@nat@width>\linewidth\linewidth\else\Gin@nat@width\fi}
+\def\maxheight{\ifdim\Gin@nat@height>\textheight\textheight\else\Gin@nat@height\fi}
+\makeatother
+\setkeys{Gin}{width=\maxwidth,height=\maxheight,keepaspectratio}
+\RecustomVerbatimEnvironment{verbatim}{Verbatim}{fontsize=\swipcodesize,frame=leftline,
+  framerule=0.75pt,framesep=8pt,rulecolor=\color{swipthin},xleftmargin=4.3pt}
+$if(highlighting-macros)$
+$highlighting-macros$
+$endif$
+\hypersetup{pdfauthor={$author-meta$}}
+$for(header-includes)$
+$header-includes$
+$endfor$
+
+\begin{document}
+\swipmaketitle
+
+$body$
+
+\end{document}

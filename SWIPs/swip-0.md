@@ -1,12 +1,15 @@
 ---
 swip: 0
 title: SWIP Purpose and Guidelines
-status: Active
+status: Superseded
+superseded-by: 54
 type: Meta
 author: Daniel A Nagy <daniel@ethswarm.org>, Tim Bansemer <tim@ethswarm.org>
 created: 2019-07-08
 updated: 2023-06-13
 ---
+
+> **Superseded by [SWIP-54](swip-54.md).** This text is kept as a record and is no longer in force.
 
 ## What is a SWIP?
 
