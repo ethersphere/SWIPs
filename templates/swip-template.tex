@@ -1,0 +1,321 @@
+% !TeX program = xelatex
+% ============================================================================
+%  SWIP / SRC template for LaTeX: the serif look
+%
+%  1. Fill in the header fields just below.
+%  2. Write your paper after \begin{document}.
+%  3. Compile twice with XeLaTeX. pdfLaTeX works too, in a plainer font.
+%
+%  The look uses the free font Crimson Text when it is installed, and Latin
+%  Modern when it is not. The rules for papers are in SWIP-54. Leave the block
+%  marked LOOK alone unless you mean to change the look.
+% ============================================================================
+\documentclass[12pt,a4paper]{article}
+
+% ---- Header fields (SWIP-54, section 4.4) ----------------------------------
+\newcommand{\SwipSeries}{SWIP}               % SWIP or SRC
+\newcommand{\SwipNumber}{tbd}                % assigned by the SWIP Editor
+\newcommand{\SwipTitle}{Short and plain}
+\newcommand{\SwipRelease}{0.1}
+\newcommand{\SwipDate}{1 January 2027}       % date of this release, written out
+\newcommand{\SwipAuthor}{Your Name (@handle)}
+\newcommand{\SwipStatus}{work in progress}   % work in progress | draft
+\newcommand{\SwipType}{research}             % standards track | research | informational | meta
+\newcommand{\SwipTopic}{storage}             % consensus, culture, curation, economics, postage, pricing,
+                                             % process, productivity, storage, storage incentives, or a new one
+\newcommand{\SwipCategory}{core / public}    % area: core, networking, interface, client, identity, admin
+                                             % audience: public, internal
+\newcommand{\SwipMethod}{human-written}      % human-written | AI-assisted | AI-generated
+\newcommand{\SwipCreated}{2027-01-01}
+\newcommand{\SwipUpdated}{}                  % optional, like the four below: leave empty to leave out
+\newcommand{\SwipRequires}{}
+\newcommand{\SwipReplaces}{}
+\newcommand{\SwipRelated}{}
+\newcommand{\SwipDiscussion}{}
+
+%%% LOOK BEGIN =================================================================
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[T1]{fontenc}
+  \usepackage[utf8]{inputenc}
+  \usepackage{lmodern}
+  \usepackage{microtype}
+  \newcommand{\swipls}[2]{\textls[#10]{#2}}% letter-spacing, in percent of the font size
+\else
+  \usepackage{fontspec}
+  \IfFontExistsTF{Crimson Text}{\setmainfont{Crimson Text}[BoldFont={* Bold},BoldItalicFont={* Bold Italic}]}{%
+    \IfFontExistsTF{Crimson Pro}{\setmainfont{Crimson Pro}[BoldFont={* Bold},BoldItalicFont={* Bold Italic}]}{%
+      \setmainfont{lmroman10-regular.otf}[ItalicFont=lmroman10-italic.otf,
+        BoldFont=lmroman10-bold.otf, BoldItalicFont=lmroman10-bolditalic.otf]}}
+  \setmonofont{lmmono10-regular.otf}[Scale=MatchLowercase,
+    ItalicFont=lmmono10-italic.otf, BoldFont=lmmonolt10-bold.otf]
+  \newcommand{\swipls}[2]{{\addfontfeatures{LetterSpace=#1}#2}}
+\fi
+
+\usepackage[a4paper,left=88pt,right=79.4pt,top=81.2pt,bottom=76pt,
+            headheight=15pt,headsep=21.6pt,footskip=27pt]{geometry}
+\usepackage[table]{xcolor}
+\definecolor{swipink}{HTML}{141414}
+\definecolor{swipgrey}{HTML}{555555}
+\definecolor{swiprule}{HTML}{777777}
+\definecolor{swipheavy}{HTML}{222222}
+\definecolor{swipthin}{HTML}{AAAAAA}
+\definecolor{swiplink}{HTML}{1F3B5E}
+\usepackage{array,longtable,booktabs,calc,graphicx,enumitem,fancyhdr,etoolbox,fancyvrb,framed}
+\usepackage[nobottomtitles*]{titlesec}
+\renewcommand{\bottomtitlespace}{.12\textheight}% a heading near the foot of a page moves to the next
+\usepackage[colorlinks=true,allcolors=swiplink]{hyperref}
+\usepackage{lastpage}
+
+% -- text ----------------------------------------------------------------------
+\makeatletter
+\renewcommand\normalsize{\@setfontsize\normalsize{12}{18.25}%
+  \abovedisplayskip 10pt plus 2pt minus 5pt \belowdisplayskip\abovedisplayskip
+  \abovedisplayshortskip \z@ plus 3pt \belowdisplayshortskip 6pt plus 3pt minus 3pt
+  \let\@listi\@listI}
+\makeatother
+\normalsize
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{7.6pt}
+\clubpenalty=10000 \widowpenalty=10000
+\hyphenpenalty=4000 \tolerance=1500 \emergencystretch=3em
+\raggedbottom
+\AtBeginDocument{\color{swipink}}
+\urlstyle{same}
+
+% -- small capitals: lower-case letters as capitals at 80 % size
+\makeatletter
+\ExplSyntaxOn
+\cs_new_protected:Npn \swip_sc_size: { \fontsize { \fp_eval:n { 0.8 * \f@size } } { \f@baselineskip } \selectfont }
+\cs_new_protected:Npn \swip_sc_word:n #1
+  {
+    \tl_map_inline:nn {#1}
+      {
+        \tl_if_single_token:nTF {##1}
+          {
+            \bool_lazy_and:nnTF
+              { \token_if_letter_p:N ##1 }
+              { \int_compare_p:nNn { \char_value_lccode:n { `##1 } } = { `##1 } }
+              { { \swip_sc_size: \text_uppercase:n {##1} } }
+              { ##1 }
+          }
+          { {##1} }
+      }
+  }
+\seq_new:N \l__swip_words_seq
+\bool_new:N \l__swip_first_bool
+\cs_new_protected:Npn \swip_sc:n #1
+  {
+    \bool_set_true:N \l__swip_first_bool
+    \seq_set_split:Nnn \l__swip_words_seq { ~ } {#1}
+    \seq_map_inline:Nn \l__swip_words_seq
+      {
+        \bool_if:NTF \l__swip_first_bool { \bool_set_false:N \l__swip_first_bool } { ~ }
+        \swip_sc_word:n {##1}
+      }
+  }
+\cs_generate_variant:Nn \swip_sc:n { o }
+\NewDocumentCommand \swipsc  { m } { \swip_sc:n {#1} }% for text
+\NewDocumentCommand \swipscx { m } { \swip_sc:o {#1} }% for a macro that holds text
+\ExplSyntaxOff
+\makeatother
+
+% -- headings ------------------------------------------------------------------
+\newcommand{\swipsectitle}[1]{\swipls{4}{\swipsc{#1}}}
+\newcommand{\swipsecrule}{\par\nobreak\vspace{3.9pt}\nobreak{\color{swipgrey}\hrule height 0.5pt}\nobreak}
+\titleformat{\section}{\fontsize{15}{18}\selectfont\bfseries}{\thesection.}{0.45em}{\swipsectitle}[\swipsecrule]
+\titleformat{name=\section,numberless}{\fontsize{15}{18}\selectfont\bfseries}{}{0pt}{\swipsectitle}[\swipsecrule]
+\titlespacing*{\section}{0pt}{20pt}{0pt}
+\titleformat{\subsection}{\fontsize{13}{16}\selectfont\bfseries\itshape}{\thesubsection}{0.5em}{}
+\titleformat{name=\subsection,numberless}{\fontsize{13}{16}\selectfont\bfseries\itshape}{}{0pt}{}
+\titlespacing*{\subsection}{0pt}{13pt}{-2pt}
+\titleformat{\subsubsection}{\normalsize\itshape}{\thesubsubsection}{0.5em}{}
+\titlespacing*{\subsubsection}{0pt}{8pt}{-4pt}
+\newcommand{\swipappendix}{\appendix
+  \titleformat{\section}{\fontsize{15}{18}\selectfont\bfseries}{\swipsectitle{Appendix}~\thesection.}{0.45em}{\swipsectitle}[\swipsecrule]}
+
+% -- running head and foot -------------------------------------------------------
+\newcommand{\swiphead}[1]{{\fontsize{9}{11}\selectfont\color{swipgrey}\swipls{11}{#1}}}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\swiphead{\SwipSeries-\SwipNumber\enspace\textperiodcentered\enspace\swipscx{\SwipTitle}}}
+\fancyhead[R]{\swiphead{\swipsc{Release}~\SwipRelease}}
+\fancyfoot[C]{{\fontsize{9}{11}\selectfont\color{swipgrey}\textemdash\enspace
+  {\fontsize{11}{11}\selectfont\color{black}\thepage}\enspace\textit{of}\enspace
+  {\fontsize{11}{11}\selectfont\color{black}\pageref*{LastPage}}\enspace\textemdash}}
+\renewcommand{\headrulewidth}{0.5pt}
+\renewcommand{\headrule}{\vskip 3.2pt{\color{swiprule}\hrule width\headwidth height\headrulewidth}\vskip -3.7pt}
+\fancypagestyle{swipfirst}{\fancyhead{}\renewcommand{\headrule}{}}
+
+% -- lists, code, quotations -------------------------------------------------------
+\setlist{leftmargin=36pt,labelsep=0.6em,itemsep=0pt,parsep=0pt,topsep=0pt,partopsep=0pt}
+\setlist[itemize,1]{label=\textbullet}
+\setlist[enumerate,1]{label=\arabic*.}
+\newcommand{\swipcodesize}{\fontsize{8.5}{11}\selectfont}
+\DefineVerbatimEnvironment{swipcode}{Verbatim}{fontsize=\swipcodesize,frame=leftline,
+  framerule=0.75pt,framesep=8pt,rulecolor=\color{swipthin},xleftmargin=4.3pt}
+\renewenvironment{quote}{\def\FrameCommand{{\color{swipthin}\vrule width 0.75pt}\hspace{11pt}}%
+  \MakeFramed{\advance\hsize-\width \FrameRestore}\parskip=6pt\relax}{\endMakeFramed}
+\setlength{\footnotesep}{11pt}
+
+% -- tables: \begin{swiptable}{30,70} takes the column widths in percent ------------
+\newcommand{\swipth}[1]{{\bfseries\swipls{4}{\swipsc{#1}}}}
+\newcommand{\swiptoprule}{\arrayrulecolor{swipheavy}\specialrule{1pt}{0pt}{5.2pt}}
+\newcommand{\swipheadrule}{\arrayrulecolor{swipheavy}\specialrule{0.75pt}{4pt}{5.6pt}}
+\newcommand{\swiprowrule}{\arrayrulecolor{swipthin}\specialrule{0.25pt}{5.6pt}{5.6pt}}
+\newcommand{\swipendrule}{\arrayrulecolor{swipheavy}\specialrule{1pt}{5.6pt}{0pt}}
+\setlength{\LTleft}{0pt}\setlength{\LTright}{0pt}
+\setlength{\LTpre}{13pt}\setlength{\LTpost}{2pt}
+\ExplSyntaxOn
+\tl_new:N \l__swip_cols_tl
+\NewDocumentEnvironment { swiptable } { m }
+  {
+    \tl_set:Nn \l__swip_cols_tl { @{} }
+    \clist_map_inline:nn {#1}
+      {
+        \tl_put_right:Nn \l__swip_cols_tl
+          { > { \raggedright \arraybackslash } p { \dimexpr \linewidth * ##1 / 100 - 9pt \relax } @{ \hspace { 9pt } } }
+      }
+    \fontsize { 10 } { 13.5 } \selectfont
+    \exp_args:NnV \begin { longtable } \l__swip_cols_tl
+  }
+  { \end { longtable } }
+\ExplSyntaxOff
+
+% -- title block and header table ------------------------------------------------------
+\newcommand{\swipkicker}{Swarm Improvement Proposal}
+\ifdefstring{\SwipSeries}{SRC}{\renewcommand{\swipkicker}{Swarm Request for Comments}}{}
+\newcommand{\swipoptional}[2]{\ifdefempty{#2}{}{\swiprowrule #1 & #2 \\}}
+\newcommand{\swipmaketitle}{%
+  \thispagestyle{swipfirst}%
+  \hypersetup{pdftitle={\SwipSeries-\SwipNumber: \SwipTitle}}%
+  \vspace*{11pt}%
+  {\color{swipheavy}\hrule height 1.5pt}%
+  \vspace{12.5pt}%
+  \begingroup\centering
+    {\fontsize{11}{14}\selectfont\color{swipgrey}\swipls{24}{\swipscx{\swipkicker}~\swipscx{\SwipNumber}}\par}%
+    \vspace{7.4pt}%
+    {\fontsize{23}{30}\selectfont \ifdefined\SwipFullTitle\SwipFullTitle\else\SwipSeries-\SwipNumber: \SwipTitle\fi\par}%
+    \vspace{-3.6pt}%
+    {\fontsize{11.5}{15}\selectfont\itshape\color{swipgrey} Release \SwipRelease\enspace\textperiodcentered\enspace\SwipDate\par}%
+  \endgroup
+  \vspace{4.4pt}%
+  {\color{swipheavy}\hrule height 0.5pt}%
+  \vspace{18pt}%
+  \begin{swiptable}{19,81}
+    \swiptoprule
+    \swipth{Field} & \swipth{Value} \\
+    \swipheadrule
+    \SwipSeries & \SwipNumber \\ \swiprowrule
+    Title & \SwipTitle \\ \swiprowrule
+    Release & \SwipRelease \\ \swiprowrule
+    Author & \SwipAuthor \\ \swiprowrule
+    Status & \SwipStatus \\ \swiprowrule
+    Type & \SwipType \\ \swiprowrule
+    Topic & \SwipTopic \\ \swiprowrule
+    Category & \SwipCategory \\ \swiprowrule
+    Method & \SwipMethod \\ \swiprowrule
+    Created & \SwipCreated \\
+    \swipoptional{Updated}{\SwipUpdated}%
+    \swipoptional{Requires}{\SwipRequires}%
+    \swipoptional{Replaces}{\SwipReplaces}%
+    \swipoptional{Related}{\SwipRelated}%
+    \swipoptional{Discussion}{\SwipDiscussion}%
+    \swipendrule
+  \end{swiptable}%
+  \normalsize}
+%%% LOOK END ===================================================================
+
+\begin{document}
+\swipmaketitle
+
+\section*{Abstract}
+
+The whole paper in about 100 to 200 words. It works stand-alone: no unexplained abbreviations, no links, no references. The rest of the paper reads complete without it. Write it first and rewrite it last.
+
+\section{Status quo}
+
+How things are today, facts with sources~[1]. Required for a SWIP, not for an SRC.
+
+\section{Intended outcome}
+
+What would be different if the proposal was implemented. No ``how'' yet. Required for a SWIP, not for an SRC.
+
+\section{Rationale}
+
+Why this way (and not another). Illustrated by alternatives, objections, and answers to them. This section and the next five are suggestions. Take what serves you, rename freely and leave out the rest.
+
+\subsection{A subsection}
+
+Refer to sections by number, such as section~\ref{sec:approach}, not by page.
+
+\section{Approach}\label{sec:approach}
+
+The idea in plain words, graphics welcome if they are helpful.
+
+\begin{itemize}
+  \item A list holds things of the same kind.
+  \item Keep each item to a line or two.
+\end{itemize}
+
+% A picture: put the file next to your paper, in assets/swip-N/, and write
+% \begin{figure}[ht]\centering
+%   \includegraphics[width=0.8\linewidth]{assets/swip-N/figure-1.pdf}
+%   \caption{What the picture shows.}
+% \end{figure}
+
+\section{Specification}
+
+Exact enough that two people would build the same. Capitals are optional. If you write MUST, SHOULD or MAY in capitals, they carry the meaning given in SWIP-54, section~4.5.
+
+\begin{swiptable}{24,18,58}
+  \swiptoprule
+  \swipth{Field} & \swipth{Size} & \swipth{Meaning} \\
+  \swipheadrule
+  \texttt{example} & 32 bytes & A table compares. \\ \swiprowrule
+  \texttt{another} & 8 bytes & The numbers in braces are the column widths in percent. \\
+  \swipendrule
+\end{swiptable}
+
+\begin{swipcode}
+code and formats look like this
+\end{swipcode}
+
+\section{Implementation}
+
+How to make it. Actual code goes into an attachment, in \texttt{assets/swip-N/}.
+
+\section{Trade-offs and risks}
+
+Costs and attack vectors, security considerations.\footnote{A footnote holds what would interrupt the sentence.}
+
+\section{Open questions}
+
+What you do not know yet.
+
+\section{Conclusion}
+
+What was demonstrated, what you ask for, and what stays open.
+
+\section*{References}
+
+List exactly the sources you cite and check them yourself. A bare link is not a reference.
+
+\begin{enumerate}[label={[\arabic*]},leftmargin=30pt]
+  \item Author: \emph{Title}. Publisher, date. \url{https://example.org/}
+\end{enumerate}
+
+\swipappendix
+\section{Title}
+
+Long tables, proofs and the history of releases, unless they are better kept as attachments.
+
+\section*{AI Disclaimer}
+
+The tools you used. If the paper was not much reworked, add the original prompt, word for word.
+
+\begin{quote}
+\ldots
+\end{quote}
+
+\end{document}
